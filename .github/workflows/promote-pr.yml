@@ -11,6 +11,10 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: xlxd-promotion-pr
+  cancel-in-progress: false
+
 jobs:
   promote-pr:
     if: >
@@ -22,10 +26,23 @@ jobs:
       - name: Checkout dev branch
         uses: actions/checkout@v6
         with:
-          ref: dev
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
+      - name: Verify dev still matches tested revision
+        id: tested
+        env:
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          CURRENT_SHA="$(git ls-remote origin refs/heads/dev | cut -f1)"
+          if [ "$CURRENT_SHA" = "$TESTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dev moved since this build; waiting for its next successful build"
+          fi
+
       - name: Prepare PR metadata
+        if: steps.tested.outputs.current == 'true'
         run: |
           SHORT_SHA="${{ github.event.workflow_run.head_sha }}"
           SHORT_SHA="${SHORT_SHA::7}"
@@ -47,6 +64,7 @@ jobs:
             echo
             echo "## Imported Source"
             echo
+            echo "- Tested container commit: \`${{ github.event.workflow_run.head_sha }}\`"
             echo "- Upstream commit: \`${UPSTREAM_COMMIT}\`"
             echo
             echo "## Suggested Check"
@@ -58,6 +76,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Create or update promotion PR
+        if: steps.tested.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
