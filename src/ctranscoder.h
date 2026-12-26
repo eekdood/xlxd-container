@@ -25,6 +25,8 @@
 #ifndef ctranscoder_h
 #define ctranscoder_h
 
+#include <atomic>
+#include <string>
 #include "csemaphore.h"
 #include "ccodecstream.h"
 #include "cudpsocket.h"
@@ -51,12 +53,16 @@ public:
     bool Init(void);
     void Close(void);
 
+    // AMBEd's IP or hostname from xlxd.ini, looked up when it changes.
+    // Called from the main thread only, at start-up and after each reload.
+    void SetServer(const std::string &);
+
     // locks
     void Lock(void)                     { m_Mutex.lock(); }
     void Unlock(void)                   { m_Mutex.unlock(); }
     
     // status
-    bool IsConnected(void) const        { return m_bConnected; }
+    bool IsConnected(void) const        { return m_bConnected.load(); }
     
     // manage streams
     CCodecStream *GetStream(CPacketStream *, uint8);
@@ -67,6 +73,12 @@ public:
     void Task(void);
 
 protected:
+    // AMBEd's current address, false if it has none
+    bool GetIp(CIp *) const;
+
+    // the address our sockets to AMBEd bind to, for AMBEd at this address
+    static CIp LocalIpFor(const CIp &);
+
     // keepalive helpers
     void HandleKeepalives(void);
 
@@ -77,7 +89,7 @@ protected:
 
     // packet encoding helpers
     void EncodeKeepAlivePacket(CBuffer *);
-    void EncodeOpenstreamPacket(CBuffer *, uint8, uint8);
+    void EncodeOpenstreamPacket(CBuffer *, uint8, uint8, uint8, uint8);
     void EncodeClosestreamPacket(CBuffer *, uint16);
     
 protected:
@@ -87,18 +99,29 @@ protected:
 
     // sync objects for Openstream
     CSemaphore      m_SemaphoreOpenStream;
-    bool            m_bStreamOpened;
-    uint16          m_StreamidOpenStream;
-    uint16          m_PortOpenStream;
+    std::atomic<bool> m_bStreamOpened;
+    std::atomic<bool> m_bWaitingForStream;  // true while GetStream is waiting for a response
+    std::atomic<uint16> m_StreamidOpenStream;
+    std::atomic<uint16> m_PortOpenStream;
     
     // thread
-    bool            m_bStopThread;
+    std::atomic<bool> m_bStopThread;
     std::thread     *m_pThread;
 
-    // socket
+    // AMBEd's address. Its own lock, not m_Mutex: GetStream() holds m_Mutex
+    // while it waits for AMBEd's reply, which the transcoder thread handles.
+    mutable std::mutex m_IpMutex;
     CIp             m_Ip;
+    bool            m_bHaveIp;          // false until a lookup succeeds
+    std::string     m_Server;           // IP or hostname in use, main thread only
+    std::atomic<bool> m_bKeepaliveNow;  // send a keepalive now, after a change
+
+    // socket
+    uint16          m_uiPort;           // AMBEd port, TRANSCODER_PORT
     CUdpSocket      m_Socket;
-    bool            m_bConnected;
+    CIp             m_LocalIp;          // our end, set by Init()
+    bool            m_bSocketOpen;      // Init() has bound m_LocalIp
+    std::atomic<bool> m_bConnected;
 
     // time
     CTimePoint      m_LastKeepaliveTime;

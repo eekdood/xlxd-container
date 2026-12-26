@@ -223,6 +223,9 @@ restore_data_file() {
   fi
 }
 
+seed_and_apply_config "xlxd.ini"
+php /usr/local/lib/xlxd-container/render-config.php /xlxd-config/xlxd.ini /xlxd/xlxd.ini
+
 seed_and_apply_config "xlxd.interlink"
 seed_and_apply_config "xlxd.terminal"
 seed_and_apply_config "xlxd.blacklist"
@@ -233,14 +236,10 @@ restore_data_file "callinghome.php"
 restore_data_file "lastcallhome.php"
 
 if ! pgrep -x xlxd >/dev/null 2>&1; then
-  /xlxd/xlxd \
-    "${XLXNUM:-XLX999}" \
-    "${XLXD_BIND:-0.0.0.0}" \
-    "${XLXD_AMBE_IP:-127.0.0.1}" &
+  /xlxd/xlxd /xlxd/xlxd.ini &
 
   xlxd_pid=$!
-  printf '%s\n' "$xlxd_pid" > /var/log/xlxd.pid
-  chmod 644 /var/log/xlxd.pid
+  trap 'kill -TERM "$xlxd_pid" 2>/dev/null || true; wait "$xlxd_pid" || true; exit 0' TERM INT
 fi
 
 sleep 2

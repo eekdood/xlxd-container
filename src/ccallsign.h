@@ -4,6 +4,7 @@
 //
 //  Created by Jean-Luc Deltombe (LX3JL) on 31/10/2015.
 //  Copyright © 2015 Jean-Luc Deltombe (LX3JL). All rights reserved.
+//  Copyright 2026 Andy Taylor (MW0MWZ)
 //
 // ----------------------------------------------------------------------------
 //    This file is part of xlxd.
@@ -48,6 +49,7 @@ public:
     
     // status
     bool IsValid(void) const;
+    bool HasNumber(void) const;
     bool HasSuffix(void) const;
     bool HasModule(void) const                { return m_Module != ' '; }
     
@@ -55,6 +57,8 @@ public:
     void SetCallsign(const char *, bool = true);
     void SetCallsign(const uint8 *, int, bool = true);
     void SetYsfCallsign(const char *);
+    void SetNxdnCallsign(const char *);
+    void SetP25Callsign(const char *);
     void SetDmrid(uint32, bool = true);
     void SetDmrid(const uint8 *, bool = true);
     void SetModule(char);
@@ -67,6 +71,9 @@ public:
     // get
     void GetCallsign(uint8 *) const;
     void GetCallsignString(char *) const;
+    // text and characters made safe to put inside a JSON string
+    static void JsonSafe(char *);
+    static char JsonSafe(char);
     uint32 GetDmrid(void) const             { return m_uiDmrid; }
     void GetSuffix(uint8 *) const;
     char GetModule(void) const              { return m_Module; }
@@ -79,6 +86,7 @@ public:
    
     // operators
     bool operator ==(const CCallsign &) const;
+    bool operator <(const CCallsign &) const;
     operator const char *() const;
     
 protected:
