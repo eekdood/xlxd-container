@@ -16,7 +16,9 @@ COPY src/ /opt/xlxd/src/
 COPY config/ /opt/xlxd/config/
 
 WORKDIR /opt/xlxd/src
-RUN make clean || true
+# s6 supervises XLXd directly, so keep it in the foreground with stdout logs.
+RUN sed -i 's/^#define RUN_AS_DAEMON/\/\/#define RUN_AS_DAEMON/' main.h
+RUN make clean
 RUN make
 RUN make install
 

@@ -2,14 +2,24 @@ name: Import XLXd Into Container Repo
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "29 */6 * * *"
+  workflow_run:
+    workflows: [Sync XLXd Fork]
+    types: [completed]
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: import-xlxd-dev
+  cancel-in-progress: false
 
 jobs:
   import:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
 
     steps:
@@ -32,6 +42,7 @@ jobs:
           ./tooling/import-upstream.sh xlxd-source "${SOURCE_COMMIT}"
 
       - name: Commit import if changed
+        id: commit
         run: |
           SOURCE_COMMIT="$(cat UPSTREAM_XLXD_COMMIT)"
           git config user.name "github-actions[bot]"
@@ -43,3 +54,10 @@ jobs:
           fi
           git commit -m "Import xlxd upstream @ ${SOURCE_COMMIT}"
           git push origin dev
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build imported dev revision
+        if: steps.commit.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run dev-image.yml --ref dev

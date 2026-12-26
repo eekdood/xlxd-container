@@ -71,6 +71,12 @@ If `DASHBOARD` is blank or invalid, XLXd still runs but no dashboard is installe
 
 ## Runtime Files
 
+XLXd settings are stored in `xlxd/config/xlxd.ini`. The file is seeded on first
+start and preserved across restarts. Restart the container after editing it.
+`XLXNUM`, `XLXD_BIND`, and `XLXD_AMBE_IP`, when set, override `CALLSIGN`,
+`LISTEN_IP`, and `TRANSCODER_HOST` in the runtime copy without changing your
+saved file. Unset those environment variables to manage the values in the INI.
+
 Dashboard settings are stored in:
 
 ```text
@@ -83,3 +89,21 @@ Edit those files after the first run if you want to change dashboard behavior.
 ## Notes
 
 - this repo packages XLXd; upstream source lives at `LX3JL/xlxd`
+
+## Updates
+
+Every six hours, the sync workflow fast-forwards `eekdood/xlxd` from `LX3JL/xlxd`.
+A successful sync imports source into `dev`; changed imports explicitly dispatch
+the dev build. Both dashboards must pass startup, HTTP, configuration, and restart
+tests before `:dev` and `:dev-<commit>` are published. A successful build opens or
+updates the `dev` to `main` promotion PR with the tested commit and image tag.
+
+Test that immutable dev image, then review and merge the promotion PR when ready.
+Only a source/runtime promotion to `main` builds `:latest`; workflow-only updates
+skip the stable build. Nothing deploys automatically.
+
+Manual recovery: run **Sync XLXd Fork** on `main` to sync and import, or run
+**Import XLXd Into Container Repo** on `main` to import and build even when the
+source has not changed. **Build and Publish Dev Image** can also run directly on
+`dev`. Sync requires the `XLXD_FORK_PUSH_TOKEN` secret with write access to the
+source fork; same-repository automation uses `GITHUB_TOKEN`.
