@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 IMAGE="${1:?usage: smoke-test.sh <image>}"
 TEST_DIR="$(mktemp -d)"
@@ -11,7 +11,7 @@ cleanup() {
   rm -rf "$TEST_DIR"
 }
 trap cleanup EXIT
-trap 'docker logs "$NAME" 2>&1 || true' ERR
+trap 'rc=$?; echo "Smoke test failed at line $LINENO: $BASH_COMMAND" >&2; docker logs "$NAME" 2>&1 || true; docker exec "$NAME" cat /var/log/apache2/dashboard-error.log 2>&1 || true; exit "$rc"' ERR
 
 wait_healthy() {
   for _ in $(seq 1 90); do
@@ -39,12 +39,22 @@ for dashboard in dashboard1 dashboard2; do
   port="$(docker port "$NAME" 8080/tcp | head -1)"
   curl -fsS "http://$port/" > "$TEST_DIR/$dashboard.html"
   grep -q XLX987 "$TEST_DIR/$dashboard.html"
-  grep -q SmokeModule "$TEST_DIR/$dashboard.html"
+  grep -q test@example.com "$TEST_DIR/$dashboard.html"
+  # Empty reflectors have no module columns on the users page.
+  docker exec -w "/var/www/$dashboard" "$NAME" php -r '
+    require "pgs/config.inc.php";
+    if ($PageOptions["ModuleNames"]["A"] !== "SmokeModule" || $CallingHome["Active"] !== false) exit(1);
+  '
+  for page in repeaters peers; do
+    curl -fsS "http://$port/index.php?show=$page" > "$TEST_DIR/$dashboard-$page.html"
+    grep -q XLX987 "$TEST_DIR/$dashboard-$page.html"
+  done
   docker exec "$NAME" test -s "/xlxd-config/$dashboard.ini"
+  docker exec "$NAME" grep -q '^CALLSIGN=XLX999' /xlxd-config/xlxd.ini
   docker exec "$NAME" grep -q 'CALLSIGN=XLX987' /xlxd/xlxd.ini
   docker exec "$NAME" grep -q XLX987 /var/log/xlxd.xml
   docker exec "$NAME" sh -c 'test "$(cat /var/log/xlxd.pid)" = "$(pgrep -x xlxd)"'
-  docker exec "$NAME" sh -c '! grep -Eiq "PHP (Fatal|Warning|Parse|Notice)|Uncaught" /var/log/apache2/error.log'
+  docker exec "$NAME" sh -c '! grep -Eiq "PHP (Fatal|Warning|Parse|Notice)|Uncaught" /var/log/apache2/dashboard-error.log'
 
   # Edit the persistent config, restart, and verify it survives rendering.
   docker exec "$NAME" sh -c 'printf "\n[YSF]\nAUTOLINK_MODULE=C\n" >> /xlxd-config/xlxd.ini'
@@ -52,7 +62,7 @@ for dashboard in dashboard1 dashboard2; do
   wait_healthy
   docker exec "$NAME" grep -q AUTOLINK_MODULE=C /xlxd/xlxd.ini
   curl -fsS "http://$port/" | grep -q XLX987
-  docker exec "$NAME" sh -c '! grep -Eiq "PHP (Fatal|Warning|Parse|Notice)|Uncaught" /var/log/apache2/error.log'
+  docker exec "$NAME" sh -c '! grep -Eiq "PHP (Fatal|Warning|Parse|Notice)|Uncaught" /var/log/apache2/dashboard-error.log'
   docker logs "$NAME"
   docker rm -f "$NAME"
   echo "$dashboard passed (startup, HTTP, overrides, PID, restart, persistence)"
