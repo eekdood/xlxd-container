@@ -61,7 +61,10 @@ for dashboard in dashboard1 dashboard2; do
   docker restart "$NAME"
   wait_healthy
   docker exec "$NAME" grep -q AUTOLINK_MODULE=C /xlxd/xlxd.ini
-  curl -fsS "http://$port/" | grep -q XLX987
+  # Docker can allocate a new ephemeral host port on restart.
+  port="$(docker port "$NAME" 8080/tcp | head -1)"
+  curl -fsS "http://$port/" > "$TEST_DIR/$dashboard-restarted.html"
+  grep -q XLX987 "$TEST_DIR/$dashboard-restarted.html"
   docker exec "$NAME" sh -c '! grep -Eiq "PHP (Fatal|Warning|Parse|Notice)|Uncaught" /var/log/apache2/dashboard-error.log'
   docker logs "$NAME"
   docker rm -f "$NAME"
