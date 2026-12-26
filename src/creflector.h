@@ -4,6 +4,7 @@
 //
 //  Created by Jean-Luc Deltombe (LX3JL) on 31/10/2015.
 //  Copyright © 2015 Jean-Luc Deltombe (LX3JL). All rights reserved.
+//  Copyright 2026 Andy Taylor (MW0MWZ)
 //
 // ----------------------------------------------------------------------------
 //    This file is part of xlxd.
@@ -61,10 +62,8 @@ public:
     void SetCallsign(const CCallsign &callsign)     { m_Callsign = callsign; }
     const CCallsign &GetCallsign(void) const        { return m_Callsign; }
     void SetListenIp(const CIp &ip)                 { m_Ip = ip; UpdateListenMac(); }
-    void SetTranscoderIp(const CIp &ip)             { m_AmbedIp = ip; }
     const CIp &GetListenIp(void) const              { return m_Ip; }
     const uint8 *GetListenMac(void) const           { return (const uint8 *)m_Mac; }
-    const CIp &GetTranscoderIp(void) const          { return m_AmbedIp; }
     
     // operation
     bool Start(void);
@@ -144,6 +143,8 @@ protected:
     void SendJsonOnairObject(CUdpSocket &, CIp &, const CCallsign &);
     void SendJsonOffairObject(CUdpSocket &, CIp &, const CCallsign &);
     
+    void PushNotification(const CNotification &);
+
     // MAC address helpers
     bool UpdateListenMac(void);
     
@@ -152,7 +153,6 @@ protected:
     CCallsign       m_Callsign;
     CIp             m_Ip;
     uint8           m_Mac[6];
-    CIp             m_AmbedIp;
     
     // objects
     CUsers          m_Users;            // sorted list of lastheard stations
@@ -172,6 +172,7 @@ protected:
     std::array<std::thread *, NB_OF_MODULES> m_RouterThreads;
     std::thread    *m_XmlReportThread;
     std::thread    *m_JsonReportThread;
+    std::atomic<bool> m_bJsonRunning;   // notifications are only queued while the JSON thread runs
     
     // notifications
     CNotificationQueue  m_Notifications;
