@@ -224,7 +224,7 @@ restore_data_file() {
 }
 
 seed_and_apply_config "xlxd.ini"
-php /usr/local/lib/xlxd/render-config.php /xlxd-config/xlxd.ini /xlxd/xlxd.ini
+php /usr/local/lib/xlxd-container/render-config.php /xlxd-config/xlxd.ini /xlxd/xlxd.ini
 
 seed_and_apply_config "xlxd.interlink"
 seed_and_apply_config "xlxd.terminal"
